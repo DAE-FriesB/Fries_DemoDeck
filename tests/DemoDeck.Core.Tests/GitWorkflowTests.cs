@@ -230,6 +230,27 @@ public class GitWorkflowTests
     }
 
     [Fact]
+    public async Task Propagate_reaches_a_solution_cut_before_the_earlier_step_was_fixed()
+    {
+        // The solution is cut from step 2; afterwards step 1 gets a save that is merged into step 2.
+        // Step 1 has moved past the point where the solution left it, but the solution still follows step 2.
+        using var t = await TempCourse.CreateAsync();
+        await t.Session.NewWeekAsync(await t.StateAsync(), 1, "main", null);
+        await t.CommitAsync("Program.cs", "v1", "step 1");
+        await t.Repos.CreateBranchAsync(t.RepoPath, "week01/step-1", "HEAD");
+        await t.CommitAsync("Other.cs", "other", "step 2");
+        await t.Repos.CreateBranchAsync(t.RepoPath, "week01/step-2", "HEAD");
+
+        await t.Repos.SwitchAsync(t.RepoPath, "week01/step-1");
+        await t.CommitAsync("Program.cs", "v1 // fixed", "late save on step 1");
+        await t.Repos.SwitchAsync(t.RepoPath, "week01/step-2");
+        await t.Repos.Git.RunCheckedAsync(t.RepoPath, "merge", "--no-edit", "week01/step-1");
+
+        var plan = await t.Session.Propagate.PlanAsync(await t.StateAsync(), "week01/step-2");
+        Assert.Equal([new MergeStep("week01/step-2", "week01/solution")], plan.Steps);
+    }
+
+    [Fact]
     public async Task Propagate_skips_fresh_start_weeks()
     {
         using var t = await TwoWeeksAsync();

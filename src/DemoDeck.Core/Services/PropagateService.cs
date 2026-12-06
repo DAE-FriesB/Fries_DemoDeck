@@ -45,7 +45,7 @@ public sealed class PropagateService(RepoService repos)
     /// <summary>
     /// Works out which branches descend from <paramref name="source"/> and in which order to merge.
     /// A later branch (by week and step order) is downstream when its merge base with the source lies at or after
-    /// the nearest earlier exercise branch that the source itself contains.
+    /// the nearest earlier exercise branch that the source itself contains (where the source's own line left it).
     /// </summary>
     public async Task<PropagatePlan> PlanAsync(RepoState repo, string source)
     {
@@ -65,7 +65,21 @@ public sealed class PropagateService(RepoService repos)
                 break;
             }
         }
-        var floorCommit = floor != null ? repo.Branches[floor] : null;
+        // Where the source's own line left the floor. Not the floor's tip: the floor may have been saved and propagated
+        // into the source since, and branches cut from the source before that would otherwise look like they branched
+        // off before the floor.
+        string? floorCommit = null;
+        if (floor != null)
+        {
+            foreach (var commit in await repos.FirstParentLineAsync(repo.Path, source))
+            {
+                if (await repos.IsAncestorAsync(repo.Path, commit, floor))
+                {
+                    floorCommit = commit;
+                    break;
+                }
+            }
+        }
 
         var downstream = new List<ExerciseBranch>();
         foreach (var candidate in all.Where(b => b.CompareTo(sourceBranch) > 0))

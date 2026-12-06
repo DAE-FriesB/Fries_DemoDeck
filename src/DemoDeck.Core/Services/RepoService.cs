@@ -76,6 +76,15 @@ public sealed class RepoService(GitRunner git)
         return result.Success ? result.StdOut.Trim() : null;
     }
 
+    /// <summary>The commits of <paramref name="rev"/>'s own line of history, newest first (following first parents only).</summary>
+    public async Task<IReadOnlyList<string>> FirstParentLineAsync(string path, string rev)
+    {
+        var result = await Git.QueryAsync(path, "rev-list", "--first-parent", rev);
+        return result.Success
+            ? result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [];
+    }
+
     public async Task<int> CountCommitsAsync(string path, string range)
     {
         var result = await Git.QueryAsync(path, "rev-list", "--count", range);
